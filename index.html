@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>꼼앤체크 - 생기부 AI 검증 · 사실관계 확인서</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="layout">
+    <!-- ================= 사이드바 ================= -->
+    <aside class="sidebar">
+      <div class="brand">
+        <h2>꼼앤체크</h2>
+        <div class="brand-sub">생기부 AI 도우미</div>
+      </div>
+
+      <nav class="tool-switch" aria-label="도구 선택">
+        <label class="tool-opt"><input type="radio" name="tool" value="audit" checked>
+          <span><b>① 기재 검증</b><small>NEIS 서술문 오탈자·지침 위반 점검</small></span></label>
+        <label class="tool-opt"><input type="radio" name="tool" value="fact">
+          <span><b>② 사실관계 확인서</b><small>학생 확인용 활동 사실 목록 출력</small></span></label>
+      </nav>
+      <hr>
+
+      <details class="panel panel-indigo" id="panel-api">
+        <summary>AI 설정 <span class="summary-sub" id="aiSummary"></span></summary>
+        <div class="panel-body">
+          <label class="field-label" for="aiProvider">AI 서비스</label>
+          <select id="aiProvider" class="input">
+            <option value="gemini">Google Gemini (추천·무료)</option>
+            <option value="openai">OpenAI ChatGPT</option>
+            <option value="claude">Anthropic Claude</option>
+            <option value="none">로컬 분석기 (키 불필요)</option>
+          </select>
+          <div id="keyGroup">
+            <label class="key-label" for="apiKey" id="keyLabel">Google Gemini API Key</label>
+            <input type="password" id="apiKey" class="input" autocomplete="off" spellcheck="false" placeholder="발급받은 API Key 붙여넣기">
+            <label class="check"><input type="checkbox" id="rememberKey"> 이 브라우저에 키 기억하기</label>
+            <label class="field-label" for="modelSelect">모델</label>
+            <select id="modelSelect" class="input"></select>
+            <div class="hint" id="modelHint"></div>
+            <button type="button" class="btn" id="btnDelKey">API Key 삭제</button>
+          </div>
+          <div class="hint" id="noneHint" hidden>규칙 기반으로 평가 표현이 들어간 문장을 걸러 내는 간이 추출기입니다. 기재 검증에는 쓸 수 없고, 결과 품질은 AI보다 낮습니다.</div>
+          <details class="subpanel" id="guideBox">
+            <summary>API Key 발급 가이드</summary>
+            <div class="subpanel-body">
+              <div data-guide="gemini">
+                <b>Google Gemini API Key 발급 방법</b>
+                <ol>
+                  <li><a href="https://aistudio.google.com/" target="_blank" rel="noopener">Google AI Studio</a>에 구글 계정으로 로그인합니다.</li>
+                  <li>왼쪽 메뉴 <b>Dashboard → API 키</b>로 이동합니다. 키가 없으면 <b>Create API key</b>로 만듭니다.</li>
+                  <li>키 오른쪽의 복사 아이콘을 눌러 위 입력란에 붙여넣습니다.</li>
+                  <li>Flash-Lite 계열 모델은 무료 티어(분당 요청 수 제한)로 쓸 수 있습니다.</li>
+                </ol>
+              </div>
+              <div data-guide="openai" hidden>
+                <b>OpenAI API Key 발급 방법</b>
+                <ol>
+                  <li><a href="https://platform.openai.com/" target="_blank" rel="noopener">OpenAI Platform</a>에 로그인합니다.</li>
+                  <li>왼쪽 메뉴 <b>API Keys</b>로 이동합니다.</li>
+                  <li><b>Create new secret key</b>로 키를 만들고, 생성된 키(sk-...)를 바로 복사해 붙여넣습니다.</li>
+                  <li>API를 쓰려면 결제 수단 등록과 크레딧 충전이 필요합니다. (ChatGPT Plus 구독과는 별개)</li>
+                </ol>
+              </div>
+              <div data-guide="claude" hidden>
+                <b>Anthropic Claude API Key 발급 방법</b>
+                <ol>
+                  <li><a href="https://console.anthropic.com/" target="_blank" rel="noopener">Claude Console</a>에 로그인합니다.</li>
+                  <li><b>API Keys</b> 메뉴에서 <b>Create Key</b>를 눌러 키를 만듭니다.</li>
+                  <li>생성된 키를 복사해 위 입력란에 붙여넣습니다.</li>
+                  <li>API를 쓰려면 크레딧 충전이 필요합니다. (claude.ai 구독과는 별개)</li>
+                </ol>
+              </div>
+            </div>
+          </details>
+        </div>
+      </details>
+
+      <!-- ① 기재 검증 전용 -->
+      <div id="side-audit">
+        <details class="panel panel-emerald" id="panel-upload" open>
+          <summary>엑셀 파일 업로드</summary>
+          <div class="panel-body">
+            <label class="dropzone" id="dropzone">
+              <input type="file" id="fileInput" accept=".xls,.xlsx" multiple hidden>
+              <span>여기에 생기부 엑셀 파일 드롭<br>(또는 클릭하여 파일 선택)</span>
+            </label>
+            <div id="uploadStatus"></div>
+            <button type="button" class="btn btn-primary" id="btnRun" hidden>AI 정밀 분석 실행</button>
+          </div>
+        </details>
+
+        <details class="panel panel-purple" id="panel-menu">
+          <summary>데이터 관리 메뉴</summary>
+          <div class="panel-body" id="modeRadios">
+            <div class="radio-title">메뉴 기능 선택</div>
+            <label class="radio"><input type="radio" name="mode" value="main" checked> 메인 AI 정밀 검증</label>
+            <label class="radio"><input type="radio" name="mode" value="student"> 학생별 통합 조회</label>
+            <label class="radio"><input type="radio" name="mode" value="merge"> 페이지 나눔 정제 검증</label>
+            <label class="radio"><input type="radio" name="mode" value="stats"> 데이터 분석 &amp; 통계</label>
+          </div>
+        </details>
+      </div>
+
+      <!-- ② 사실관계 확인서 전용 -->
+      <div id="side-fact" hidden>
+        <div class="panel panel-emerald side-steps">
+          <div class="panel-body">
+            <div class="radio-title">진행 순서</div>
+            <ol>
+              <li>엑셀 파일이나 구글 시트를 불러오고 분야명을 확인</li>
+              <li>학생 명단 취합 → 사실관계 추출</li>
+              <li>항목을 고친 뒤 인쇄 · PDF · 엑셀로 내보내기</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <hr class="hr-bottom">
+      <button type="button" class="btn" id="btnReset">현재 도구 초기화</button>
+      <p class="privacy" id="privacyNote">업로드한 파일은 이 브라우저 안에서만 처리됩니다. AI 분석을 실행하면 서술문이 입력한 키로 선택한 AI 서비스에 직접 전송됩니다.</p>
+    </aside>
+
+    <!-- ================= 본문 ================= -->
+    <main class="main" id="main"></main>
+  </div>
+
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="lib/exceljs.min.js"></script>
+  <script src="lib/html2canvas.min.js"></script>
+  <script src="lib/jspdf.umd.min.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/parser.js"></script>
+  <script src="js/audit.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/fact.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
